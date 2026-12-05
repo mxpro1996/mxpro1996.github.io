@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Qualcomm ELF Segment SHA-256</title>
+<style>
+:root{color-scheme:light;--bg:#f4f6f8;--panel:#ffffff;--line:#dce2e8;--fg:#202833;--muted:#687586;--accent:#2563eb;--warn:#a16207}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 system-ui,"Segoe UI",sans-serif}
+main{max-width:1180px;margin:36px auto;padding:0 22px}h1{font-size:26px;letter-spacing:-.5px;margin:0 0 8px}p{color:var(--muted)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin:16px 0;box-shadow:0 2px 12px rgba(20,35,55,.045)}
+#drop{border:1px dashed #9aa8b8;border-radius:10px;padding:28px;text-align:center;cursor:pointer}
+#drop.over{border-color:var(--accent);background:#eff6ff}input[type=file]{display:none}
+button,.filebtn{font:inherit;background:#ffffff;color:#263445;border:1px solid #cbd5e1;border-radius:7px;padding:8px 12px;cursor:pointer}
+button:hover,.filebtn:hover{background:#f1f5f9}button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.muted{color:var(--muted)}
+#status{margin-top:10px;color:var(--accent);overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:#b9c9da;font-weight:600}td.hash{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere;word-break:break-all}
+.badge{display:inline-block;padding:2px 7px;border-radius:5px;background:#e8f0ff;color:#1d4ed8}
+.skip{color:var(--warn)}.ok{color:#8dd6a7}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f4f7;color:#263445;padding:12px;border-radius:8px}
+
+.small{font-size:12px}.hidden{display:none}
+input.hexedit{width:min(100%,540px);min-width:300px;font:12px ui-monospace,Consolas,monospace;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;color:#172033;background:#fff}
+input.hexedit:focus{outline:2px solid #bfdbfe;border-color:#60a5fa}
+.editrow{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+button.primary{background:#2563eb;color:white;border-color:#2563eb}
+button.primary:hover{background:#1d4ed8}
+button.dirty{border-color:#d97706;color:#92400e;background:#fffbeb}
+
+</style>
+</head>
+<body>
+<main>
+  <h1>Qualcomm ELF Segment SHA-256</h1>
+  <p>本地解析 ELF Program Header：跳过 filesz=0 的段；段 1 单独分析为 hash / signature 区；其余非空段计算 SHA-256，并在段 1 中反查对应的 sha256[seg_index] 表项。文件不会上传。</p>
+  <section class="panel">
+    <div id="drop">
+      <div style="font-size:17px;margin-bottom:8px">拖入 Qualcomm ELF 文件</div>
+      <label class="filebtn" for="file">选择 ELF 文件</label>
+      <input id="file" type="file">
+      <div class="muted small" style="margin-top:10px">支持 ELF32 / ELF64；按 ELF 字节序解析；使用 Web Crypto SHA-256。</div>
+    </div>
+    <div id="status">等待选择文件。</div>
+    <div class="row" style="margin-top:14px">
+      <button id="copy" disabled>复制全部哈希</button>
+      <button id="json" disabled>导出 JSON</button>
+      <button id="csv" disabled>导出 CSV</button>\n      <button id="exportElf" disabled class="primary">导出修改后的 ELF</button>
+    </div>
+  </section>
+  <section id="meta" class="panel hidden"></section>
+  <section id="seg1" class="panel hidden"></section>\n  <section id="results" class="panel hidden">
+    <div class="row" style="justify-content:space-between"><strong>Segment Hashes</strong><span class="muted small" id="summary"></span></div>
+    <div style="overflow-x:auto;margin-top:10px">
+      <table>
+        <thead><tr><th>Index</th><th>Type</th><th>Flags</th><th>File Offset</th><th>File Size</th><th>SHA-256</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+  <section class="panel small">
+    <strong>解析约定</strong>
+    <ul>
+      <li>这里的“段索引”指 ELF Program Header Table 中的条目序号（从 0 开始），不是 section header 索引。</li>
+      <li>哈希输入是每个条目的文件数据范围 <code>[p_offset, p_offset + p_filesz)</code>，不包含内存补零部分（p_memsz - p_filesz）。</li>
+      <li>索引 1 不参与自身哈希，单独作为 hash / signature 区扫描；filesz=0 的段不计算 SHA-256，并按 32 字节全零表项进行校验。</li>\n      <li>假设段 1 中存在按段索引排列的 SHA-256 表，每项 32 字节，即 sha256[seg_index]；自动扫描段 1，利用已计算哈希反推表起始偏移。签名/证书等非表数据可能造成额外命中。</li>
+      <li>若你的 Qualcomm 镜像使用的“段编号”不是 Program Header 顺序，需按其封装格式调整映射。</li>
+    </ul>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let current = null;
+
+const PT = {
+  0:"PT_NULL",1:"PT_LOAD",2:"PT_DYNAMIC",3:"PT_INTERP",4:"PT_NOTE",
+  5:"PT_SHLIB",6:"PT_PHDR",7:"PT_TLS",0x6474e550:"PT_GNU_EH_FRAME",
+  0x6474e551:"PT_GNU_STACK",0x6474e552:"PT_GNU_RELRO"
+};
+function hex(n){return "0x"+BigInt(n).toString(16).toUpperCase();}
+function u64(dv, off, le){return dv.getBigUint64(off,le);}
+function readElf(buf){
+  const dv = new DataView(buf);
+  if(dv.byteLength<16 || dv.getUint8(0)!==0x7f || dv.getUint8(1)!==0x45 ||
+     dv.getUint8(2)!==0x4c || dv.getUint8(3)!==0x46) throw Error("不是有效的 ELF 文件（magic 不匹配）。");
+  const cls=dv.getUint8(4), data=dv.getUint8(5);
+  if(cls!==1 && cls!==2) throw Error("不支持的 ELF class: "+cls);
+  if(data!==1 && data!==2) throw Error("不支持的 ELF byte order: "+data);
+  const le=data===1, is64=cls===2;
+  const minHeader=is64?64:52;
+  if(dv.byteLength<minHeader) throw Error("ELF Header 被截断。");
+  const type=dv.getUint16(16,le), machine=dv.getUint16(18,le);
+  const entry=is64?u64(dv,24,le):BigInt(dv.getUint32(24,le));
+  const phoff=is64?u64(dv,32,le):BigInt(dv.getUint32(28,le));
+  const shoff=is64?u64(dv,40,le):BigInt(dv.getUint32(32,le));
+  const flags=dv.getUint32(is64?48:36,le);
+  const ehsize=dv.getUint16(is64?52:40,le);
+  const phentsize=dv.getUint16(is64?54:42,le);
+  const phnum=dv.getUint16(is64?56:44,le);
+  const shentsize=dv.getUint16(is64?58:46,le);
+  const shnum=dv.getUint16(is64?60:48,le);
+  const shstrndx=dv.getUint16(is64?62:50,le);
+  if(phnum===0xffff) throw Error("检测到扩展 phnum（PN_XNUM），此简易解析器暂不支持。");
+  if(phnum && phentsize < (is64?56:32)) throw Error("Program Header entry size 异常。");
+  const phoffN=Number(phoff);
+  if(!Number.isSafeInteger(phoffN) || phoffN+phentsize*phnum>buf.byteLength) throw Error("Program Header Table 超出文件范围或被截断。");
+  const segments=[];
+  for(let i=0;i<phnum;i++){
+    const o=phoffN+i*phentsize;
+    let ptype, pflags, poff, vaddr, paddr, filesz, memsz, align;
+    if(is64){
+      ptype=dv.getUint32(o,le); pflags=dv.getUint32(o+4,le);
+      poff=u64(dv,o+8,le); vaddr=u64(dv,o+16,le); paddr=u64(dv,o+24,le);
+      filesz=u64(dv,o+32,le); memsz=u64(dv,o+40,le); align=u64(dv,o+48,le);
+    }else{
+      ptype=dv.getUint32(o,le); poff=BigInt(dv.getUint32(o+4,le));
+      vaddr=BigInt(dv.getUint32(o+8,le)); paddr=BigInt(dv.getUint32(o+12,le));
+      filesz=BigInt(dv.getUint32(o+16,le)); memsz=BigInt(dv.getUint32(o+20,le));
+      pflags=dv.getUint32(o+24,le); align=BigInt(dv.getUint32(o+28,le));
+    }
+    const off=Number(poff), size=Number(filesz);
+    const valid=Number.isSafeInteger(off)&&Number.isSafeInteger(size)&&off>=0&&size>=0&&off+size<=buf.byteLength;
+    segments.push({index:i,type:ptype,typeName:PT[ptype]||("0x"+ptype.toString(16)),flags:pflags,
+      offset:poff.toString(),filesz:filesz.toString(),memsz:memsz.toString(),
+      vaddr:vaddr.toString(),paddr:paddr.toString(),align:align.toString(),valid,off,size});
+  }
+  return {class:is64?"ELF64":"ELF32",endian:le?"Little Endian":"Big Endian",type,machine,entry:entry.toString(),
+    phoff:phoff.toString(),phentsize,phnum,ehsize,shoff:shoff.toString(),shentsize,shnum,shstrndx,flags,
+    fileSize:buf.byteLength,segments};
+}
+function machineName(n){return ({3:"Intel 80386",40:"ARM",62:"AMD x86-64",183:"AArch64",164:"Qualcomm Hexagon"})[n]||"Unknown";}
+function perms(f){return ((f&4)?"R":"-")+((f&2)?"W":"-")+((f&1)?"X":"-");}
+async function digest(buf,seg){
+  const bytes=buf.slice(seg.off,seg.off+seg.size);
+  const hash=await crypto.subtle.digest("SHA-256",bytes);
+  return [...new Uint8Array(hash)].map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+function findAll(haystack, needle){
+  const hits=[];
+  if(!needle.length || needle.length>haystack.length) return hits;
+  outer: for(let i=0;i<=haystack.length-needle.length;i++){
+    for(let j=0;j<needle.length;j++) if(haystack[i+j]!==needle[j]) continue outer;
+    hits.push(i);
+  }
+  return hits;
+}
+function bytesFromHex(hexStr){
+  return new Uint8Array(hexStr.match(/../g).map(x=>parseInt(x,16)));
+}
+function allZero(bytes){
+  for(const b of bytes) if(b!==0) return false;
+  return true;
+}
+function analyzeHashSegment(buf, seg1, rows, segments){
+  const view=new Uint8Array(buf,seg1.off,seg1.size);
+  const candidates=new Map();
+  const perRow=[];
+  for(const row of rows){
+    if(row.index===1) continue;
+    if(row.status==="empty"){
+      const slotOff=row.index*32;
+      const slot=slotOff+32<=view.length?view.slice(slotOff,slotOff+32):null;
+      perRow.push({index:row.index,kind:"zero-placeholder",hash:null,
+        directMatches:[],expectedRelativeOffset:slotOff,
+        zeroSlot:slot?allZero(slot):false});
+      continue;
+    }
+    if(row.status!=="hashed") continue;
+    const needle=bytesFromHex(row.sha256);
+    const hits=findAll(view,needle);
+    const bases=[];
+    for(const hit of hits){
+      const base=hit-row.index*32;
+      if(base>=0 && base+segments.length*32<=view.length){
+        bases.push(base);
+        candidates.set(base,(candidates.get(base)||0)+1);
+      }
+    }
+    perRow.push({index:row.index,kind:"digest",hash:row.sha256,directMatches:hits,
+      candidateBases:[...new Set(bases)]});
+  }
+  const ranked=[...candidates.entries()].map(([base,votes])=>{
+    let zeroChecks=0,zeroPass=0;
+    for(const row of rows){
+      if(row.status!=="empty" || row.index===1) continue;
+      const at=base+row.index*32;
+      if(at>=0 && at+32<=view.length){zeroChecks++;if(allZero(view.slice(at,at+32)))zeroPass++;}
+    }
+    return {base,votes,zeroChecks,zeroPass,score:votes+zeroPass};
+  }).sort((a,b)=>b.score-a.score||b.votes-a.votes||a.base-b.base);
+  const best=ranked[0]||null;
+  const mapping=perRow.map(item=>{
+    if(!best) return {...item,tableRelativeOffset:null,tableFileOffset:null,match:false};
+    const rel=best.base+item.index*32;
+    const inRange=rel>=0&&rel+32<=view.length;
+    const slot=inRange?view.slice(rel,rel+32):null;
+    let match=false;
+    if(item.kind==="digest" && slot){
+      const expected=bytesFromHex(item.hash);
+      match=expected.every((b,i)=>slot[i]===b);
+    }else if(item.kind==="zero-placeholder" && slot){
+      match=allZero(slot);
+    }
+    return {...item,tableRelativeOffset:rel,tableFileOffset:seg1.off+rel,match,
+      slotHex:slot?[...slot].map(b=>b.toString(16).padStart(2,"0")).join(""):null};
+  });
+  return {segment:{index:1,offset:seg1.offset,filesz:seg1.filesz,
+    tableEntrySize:32,scanBytes:view.length},ranked,mapping,
+    rawHex:[...view].map(b=>b.toString(16).padStart(2,"0")).join("")};
+}
+async function processFile(file){
+  $("status").textContent="读取并解析 "+file.name+" …";
+  $("meta").classList.add("hidden");$("results").classList.add("hidden");$("seg1").classList.add("hidden");
+  $("copy").disabled=$("json").disabled=$("csv").disabled=true;
+  try{
+    const buf=await file.arrayBuffer();
+    const elf=readElf(buf);
+    const seg1=elf.segments[1];
+    if(!seg1) throw Error("ELF 不存在 Program Header index 1，无法定位 hash/signature segment。");
+    if(!seg1.valid) throw Error("segment 1 的文件范围超出 ELF 文件。");
+    const rows=[];
+    for(const s of elf.segments){
+      if(s.index===1){rows.push({...s,status:"hash-segment",sha256:null,reason:"Hash/signature segment; analyzed separately"});continue;}
+      if(BigInt(s.filesz)===0n){rows.push({...s,status:"empty",sha256:null,reason:"filesz=0; expected zero-filled hash entry"});continue;}
+      if(!s.valid){rows.push({...s,status:"error",sha256:null,reason:"Segment range exceeds file"});continue;}
+      $("status").textContent=`SHA-256 计算中：segment ${s.index+1}/${elf.phnum}`;
+      const sha256=await digest(buf,s);
+      rows.push({...s,status:"hashed",sha256});
+    }
+    $("status").textContent="扫描 segment 1，反查 SHA-256 表项…";
+    const hashAnalysis=analyzeHashSegment(buf,seg1,rows,elf.segments);
+    current={fileName:file.name,elf,rows,hashAnalysis,originalBytes:new Uint8Array(buf),modifiedBytes:new Uint8Array(buf),algorithm:"SHA-256",
+      hashTableAssumption:"sha256[segment_index], 32-byte entries",generatedAt:new Date().toISOString()};
+    render(current);
+    $("status").textContent="完成："+file.name;
+    $("copy").disabled=$("json").disabled=$("csv").disabled=$("exportElf").disabled=false;
+  }catch(e){$("status").textContent="错误："+e.message;console.error(e);}
+}
+function render(data){
+  const e=data.elf, a=data.hashAnalysis;
+  $("meta").classList.remove("hidden");
+  $("meta").innerHTML=`
+    <div class="row"><strong>${escapeHtml(data.fileName)}</strong><span class="badge">${e.class}</span><span class="badge">${e.endian}</span></div>
+    <p>文件大小：${e.fileSize.toLocaleString()} bytes　|　Machine：${e.machine} (${machineName(e.machine)})　|　Program Headers：${e.phnum}</p>
+    <p class="small">e_entry=${hex(e.entry)}　e_phoff=${hex(e.phoff)}　e_ehsize=${e.ehsize}　e_phentsize=${e.phentsize}</p>`;
+  $("seg1").classList.remove("hidden");
+  const best=a.ranked[0];
+  $("seg1").innerHTML=`
+    <div class="row"><strong>Segment 1 — Hash / Signature</strong><span class="badge">${a.segment.filesz} bytes</span></div>
+    <p>文件偏移：${hex(a.segment.offset)}　|　表项大小：32 bytes　|　扫描范围：${a.segment.scanBytes} bytes</p>
+    <p>${best?`推测 hash table 起始偏移（相对 seg1）：<strong>${hex(best.base)}</strong>；文件绝对偏移：<strong>${hex(BigInt(a.segment.offset)+BigInt(best.base))}</strong>；命中 ${best.votes} 项，零占位验证 ${best.zeroPass}/${best.zeroChecks}。`:"未能从已计算的摘要中推断出连续表起始偏移。"}</p>
+    <div style="overflow-x:auto"><table><thead><tr><th>Segment</th><th>期望表项偏移（seg1 相对）</th><th>文件绝对偏移</th><th>反查结果</th><th>表项内容</th></tr></thead>
+    <tbody>${a.mapping.map(m=>`<tr><td>${m.index}</td><td>${m.tableRelativeOffset===null?"—":hex(m.tableRelativeOffset)}</td><td>${m.tableFileOffset===null?"—":hex(m.tableFileOffset)}</td><td class="${m.match?'ok':'skip'}">${m.match?'MATCH':m.kind==='zero-placeholder'?(m.zeroSlot?'ZERO OK':'ZERO MISMATCH'):(m.directMatches.length?`FOUND @ ${m.directMatches.map(hex).join(", ")}`:"NOT FOUND")}</td><td><div class="editrow">${m.tableFileOffset===null?`<span class="muted">无法定位</span>`:`<input class="hexedit" data-seg-index="${m.index}" value="${escapeHtml(m.slotHex||"")}" maxlength="64" spellcheck="false" aria-label="segment ${m.index} hash table entry"><button data-apply-index="${m.index}">应用</button>`}</div></td></tr>`).join("")}</tbody></table></div>
+    <div class="row" style="margin-top:14px"><button id="applyAll">应用所有编辑</button><button id="resetEdits">撤销编辑</button><span id="editStatus" class="muted small">编辑表项后可导出修补后的 ELF。</span></div>
+    <details style="margin-top:12px"><summary>查看 Segment 1 原始数据（HEX）</summary><pre>${a.rawHex.match(/.{1,64}/g)?.join("\\n")||"(empty)"}</pre></details>`;
+  $("results").classList.remove("hidden");
+  $("summary").textContent=`${data.rows.filter(x=>x.status==="hashed").length} hashed / ${data.rows.filter(x=>x.status==="empty").length} empty skipped / seg1 analyzed separately`;
+  $("tbody").innerHTML=data.rows.map(s=>`<tr>
+    <td>${s.index}${s.index===1?' <span class="badge skip">HASH SEGMENT</span>':s.status==="empty"?' <span class="badge">EMPTY</span>':''}</td>
+    <td>${escapeHtml(s.typeName)}</td><td>${perms(s.flags)}</td>
+    <td>${hex(s.offset)}</td><td>${s.filesz}</td>
+    <td class="hash">${s.sha256||`<span class="${s.status==='error'?'skip':'muted'}">${escapeHtml(s.reason||"—")}</span>`}</td>
+  </tr>`).join("");
+}
+function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function download(name,content,type){
+  const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function csvEscape(v){return '"'+String(v??"").replace(/"/g,'""')+'"';}
+
+function applyHashEdit(index){
+  if(!current) return;
+  const input=document.querySelector(`input[data-seg-index="${index}"]`);
+  if(!input) return;
+  const value=input.value.trim().replace(/\s+/g,"").replace(/^0x/i,"");
+  if(!/^[0-9a-fA-F]{64}$/.test(value)){
+    $("editStatus").textContent=`Segment ${index}: 必须输入恰好 64 个十六进制字符（32 bytes）。`;
+    input.focus();return;
+  }
+  const mapping=current.hashAnalysis.mapping.find(x=>x.index===index);
+  if(!mapping || mapping.tableFileOffset===null){
+    $("editStatus").textContent=`Segment ${index}: 表项偏移尚未定位，不能写入。`;return;
+  }
+  const bytes=bytesFromHex(value);
+  current.modifiedBytes.set(bytes,Number(mapping.tableFileOffset));
+  input.value=value.toLowerCase();
+  input.classList.add("dirty");
+  $("editStatus").textContent=`Segment ${index} 已写入内存偏移 ${hex(mapping.tableFileOffset)}；导出 ELF 后生效。`;
+}
+function applyAllHashEdits(){
+  if(!current)return;
+  const inputs=[...document.querySelectorAll("input.hexedit")];
+  let ok=0;
+  for(const input of inputs){
+    const idx=Number(input.dataset.segIndex);
+    const value=input.value.trim().replace(/\s+/g,"").replace(/^0x/i,"");
+    if(!/^[0-9a-fA-F]{64}$/.test(value)) continue;
+    const m=current.hashAnalysis.mapping.find(x=>x.index===idx);
+    if(!m || m.tableFileOffset===null) continue;
+    current.modifiedBytes.set(bytesFromHex(value),Number(m.tableFileOffset));
+    input.value=value.toLowerCase();input.classList.add("dirty");ok++;
+  }
+  $("editStatus").textContent=`已应用 ${ok} 个表项；点击“导出修改后的 ELF”写出文件。`;
+}
+function exportModifiedElf(){
+  if(!current)return;
+  const blob=new Blob([current.modifiedBytes],{type:"application/octet-stream"});
+  const url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download=current.fileName.replace(/\.elf$/i,"")+".patched.elf";
+  a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  $("editStatus").textContent="已导出修补后的 ELF。";
+}
+document.addEventListener("click",e=>{
+  const apply=e.target.closest("[data-apply-index]");
+  if(apply) applyHashEdit(Number(apply.dataset.applyIndex));
+  if(e.target.id==="applyAll") applyAllHashEdits();
+  if(e.target.id==="resetEdits" && current){
+    current.modifiedBytes=new Uint8Array(current.originalBytes);
+    document.querySelectorAll("input.hexedit").forEach(input=>{
+      const m=current.hashAnalysis.mapping.find(x=>x.index===Number(input.dataset.segIndex));
+      input.value=m?.slotHex||"";input.classList.remove("dirty");
+    });
+    $("editStatus").textContent="已撤销全部编辑。";
+  }
+});
+$("exportElf").addEventListener("click",exportModifiedElf);
+
+$("file").addEventListener("change",e=>{if(e.target.files[0])processFile(e.target.files[0]);});
+$("drop").addEventListener("dragover",e=>{e.preventDefault();$("drop").classList.add("over");});
+$("drop").addEventListener("dragleave",()=>$("drop").classList.remove("over"));
+$("drop").addEventListener("drop",e=>{e.preventDefault();$("drop").classList.remove("over");const f=e.dataTransfer.files[0];if(f)processFile(f);});
+$("copy").addEventListener("click",async()=>{
+  if(!current)return;
+  const text=current.rows.map(s=>s.status==="hashed"?`${s.index}\t${s.sha256}`:`${s.index}\t${s.status}\t${s.reason||""}`).join("\n")+"\n\nSEG1 TABLE MATCHES\n"+current.hashAnalysis.mapping.map(m=>`${m.index}\t${m.tableFileOffset===null?"—":hex(m.tableFileOffset)}\t${m.match?"MATCH":"NO MATCH"}`).join("\n");
+  try{await navigator.clipboard.writeText(text);$("status").textContent="哈希结果已复制。";}
+  catch{$("status").textContent="剪贴板访问被拒绝；请使用 JSON/CSV 导出。";}
+});
+$("json").addEventListener("click",()=>current&&download(current.fileName+".sha256.json",JSON.stringify(current,null,2),"application/json"));
+$("csv").addEventListener("click",()=>{
+  if(!current)return;
+  const cols=["index","typeName","flags","offset","filesz","memsz","vaddr","paddr","status","sha256","reason"];
+  const lines=[cols.join(","),...current.rows.map(r=>cols.map(c=>csvEscape(c==="flags"?perms(r[c]):r[c])).join(","))];
+  download(current.fileName+".sha256.csv","\ufeff"+lines.join("\r\n"),"text/csv;charset=utf-8");
+});
+</script>
+</body>
+</html>
