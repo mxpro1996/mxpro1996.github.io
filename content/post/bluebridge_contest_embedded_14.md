@@ -2,6 +2,7 @@
 title: "蓝桥杯嵌入式第十四届国赛实现"
 date: 2024-05-29T11:07:25+08:00
 draft: false
+slug: "0529"
 categories: ["嵌入式与硬件"]
 tags: ["嵌入式", "STM32"]
 ---

@@ -2,6 +2,7 @@
 title: "DMA 双缓存模式释疑"
 date: 2024-10-17T11:07:25+08:00
 draft: false
+slug: "1017"
 categories: ["嵌入式与硬件"]
 tags: ["嵌入式", "STM32", "并发"]
 ---

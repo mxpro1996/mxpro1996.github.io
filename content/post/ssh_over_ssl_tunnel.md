@@ -2,6 +2,7 @@
 title: "使用SSL_TCP通过禁止ssh进出的局域网"
 date: 2024-10-10T20:36:24+08:00
 draft: false
+slug: "1010"
 categories: ["编程与工具"]
 tags: ["Linux", "工具"]
 ---

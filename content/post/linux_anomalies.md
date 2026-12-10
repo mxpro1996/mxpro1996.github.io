@@ -2,6 +2,7 @@
 title: "[Linux] 灵异集合"
 date: 2024-10-17T11:07:25+08:00
 draft: false
+slug: "1107"
 categories: ["Linux与内核"]
 tags: ["Linux", "文件系统", "启动引导"]
 ---

@@ -2,6 +2,7 @@
 title: "后AI时代的思辨（一）"
 date: 2026-10-17T18:07:25+08:00
 draft: false
+slug: "soatafuya"
 categories: ["随笔与思辨"]
 tags: ["思辨", "AI"]
 ---

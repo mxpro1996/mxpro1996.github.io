@@ -2,6 +2,7 @@
 title: "[OV2640] 记一次设备树盲目CV的闹剧"
 date: 2025-05-06T00:00:33+08:00
 draft: false
+slug: "bug01"
 categories: ["嵌入式与硬件"]
 tags: ["嵌入式", "设备树", "驱动开发"]
 ---

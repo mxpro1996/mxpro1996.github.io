@@ -2,6 +2,7 @@
 title: "[Cadence] 学习笔记录入"
 date: 2024-10-17T11:07:25+08:00
 draft: false
+slug: "PCB_NoteList"
 categories: ["嵌入式与硬件"]
 tags: ["硬件电路", "工具"]
 ---

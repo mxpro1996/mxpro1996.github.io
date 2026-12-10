@@ -3,6 +3,7 @@ title: "【转载】意义主义"
 date: 2026-05-26T18:07:25+08:00
 author: 潘多拉魔盒 - 新浪博客
 draft: false
+slug: "meaninism"
 categories: ["随笔与思辨"]
 tags: ["杂记", "思辨"]
 ---

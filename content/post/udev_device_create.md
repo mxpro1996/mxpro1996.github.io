@@ -2,6 +2,7 @@
 title: "[udev] device_create()与/dev/xx"
 date: 2025-05-06T00:00:37+08:00
 draft: false
+slug: "bug02"
 categories: ["Linux与内核"]
 tags: ["Linux", "内核", "驱动开发"]
 ---

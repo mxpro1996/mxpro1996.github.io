@@ -2,6 +2,7 @@
 title: "[HAL] STM32 RXNE 接替Receive_IT"
 date: 2024-06-14T14:33:33+08:00
 draft: false
+slug: "esp8266"
 categories: ["嵌入式与硬件"]
 tags: ["STM32", "嵌入式"]
 ---

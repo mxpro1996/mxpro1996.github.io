@@ -2,6 +2,7 @@
 title: "第十五届预测点"
 date: 2024-05-31T14:26:08+08:00
 draft: false
+slug: "0531"
 categories: ["嵌入式与硬件"]
 tags: ["嵌入式", "STM32"]
 ---

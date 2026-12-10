@@ -2,6 +2,7 @@
 title: "【IPhone】无原装电池解决Itunes报错29"
 date: 2026-07-08T10:24:58+08:00
 draft: false
+slug: "iphone_diy_guide01"
 categories: ["安全与逆向"]
 tags: ["刷机", "逆向", "硬件电路"]
 ---

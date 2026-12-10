@@ -2,6 +2,7 @@
 title: "[EDK2] 黑盒调试吐槽 - Trace32，你让人着迷"
 date: 2026-05-25T18:07:25+08:00
 draft: false
+slug: "the_will"
 categories: ["安全与逆向"]
 tags: ["固件", "启动引导", "工具"]
 ---

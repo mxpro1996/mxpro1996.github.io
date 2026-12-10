@@ -1,6 +1,7 @@
 ---
 title: "压榨SoC：无存储设备的价值"
 date: 2026-11-03
+slug: "save_the_oldphone"
 categories: ["安全与逆向"]
 tags: ["固件", "刷机", "启动引导"]
 ---
