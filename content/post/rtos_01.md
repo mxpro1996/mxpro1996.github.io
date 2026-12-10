@@ -2,6 +2,8 @@
 title: "RTOS 批判会"
 date: 2024-10-10T20:24:58+08:00
 draft: true
+categories: ["嵌入式与硬件"]
+tags: ["RTOS", "嵌入式"]
 ---
 
 ## 核心分块

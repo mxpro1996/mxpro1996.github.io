@@ -1,7 +1,8 @@
 ---
 title: "Linux 文件权限位介绍"
 date: 2025-10-17
-tags: ["Linux", "文件权限", "权限位", "基础"]
+categories: ["Linux与内核"]
+tags: ["Linux", "权限", "Shell"]
 ---
 
 ## 1. Linux文件权限概述

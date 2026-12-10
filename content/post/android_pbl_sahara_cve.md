@@ -2,8 +2,8 @@
 title: "CVE-2026-25262 （本文待修订）"
 date: 2026-10-17T14:30:00+08:00
 draft: false
-tags: ["Qualcomm", "Sahara", "BootROM", "CVE", "Secure Boot", "逆向"]
-categories: ["安全研究", "固件分析"]
+categories: ["安全与逆向"]
+tags: ["固件", "漏洞", "安全启动"]
 summary: "高通 Legacy-Sahara 处理ELF镜像，签名段存在的任意写。"
 ---
 

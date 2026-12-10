@@ -2,8 +2,8 @@
 title: "[C/C++] 运行时装载 - libdl"
 date: 2025-10-20
 draft: false
-tags: ["cpp", "动态加载", "共享库"]
-categories: ["C++"]
+categories: ["编程与工具"]
+tags: ["C/C++", "Linux"]
 ---
 
 ## 概述

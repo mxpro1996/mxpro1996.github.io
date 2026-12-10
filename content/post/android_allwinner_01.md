@@ -2,6 +2,8 @@
 title: "[AOSP] 古早编译常见CASE"
 date: 2026-08-13T10:24:58+08:00
 draft: false
+categories: ["嵌入式与硬件"]
+tags: ["Android", "工具"]
 ---
 旧版sunxi如A13 A20 A33出厂多于ubuntu 12.04-18.04时代，现今主流宿主机API迁移，行为变更导致诸多不切合。\
 至于安卓4后，虚拟机需要32还是64位这里不多言。

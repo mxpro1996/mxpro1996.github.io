@@ -2,6 +2,8 @@
 title: "杂记（二）"
 date: 2026-11-16T11:07:25+08:00
 draft: false
+categories: ["随笔与思辨"]
+tags: ["杂记", "思辨"]
 ---
 
 ## 正文

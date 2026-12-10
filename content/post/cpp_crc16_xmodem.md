@@ -2,6 +2,8 @@
 title: "CRC16-XMODEM实现"
 date: 2024-10-13T11:07:25+08:00
 draft: false
+categories: ["编程与工具"]
+tags: ["C/C++"]
 ---
 
 # crc16.c

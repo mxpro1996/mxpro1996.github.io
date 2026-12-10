@@ -1,8 +1,8 @@
 ---
 title: "[MTK] BringUp 01 - LCM Driver 移植流程"
 date: 2026-04-20  
-Category: Embedded System / Architecture  
-Tags: [MT6797, AOSP, 嵌入式开发]
+categories: ["嵌入式与硬件"]
+tags: ["Android", "设备树", "驱动开发"]
 ---
 
 

@@ -2,8 +2,8 @@
 title: "Git 操作笔记"
 date: 2026-10-25T10:00:00+08:00
 draft: false
-tags: ["Git", "Tips", "Shallow Clone", "Rebase", "分支管理", "历史重写"]
-categories: ["开发笔记"]
+categories: ["编程与工具"]
+tags: ["Git", "工具"]
 ---
 
 ## 1. 按需拉取特定 Commit (Shallow Clone)

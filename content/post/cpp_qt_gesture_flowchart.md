@@ -2,7 +2,8 @@
 title: "[C/C++] QT手势识别 - 层次笔记"
 date: 2025-11-18
 draft: false
-tags: ["c++", "qt", "手势识别", "框架"]
+categories: ["编程与工具"]
+tags: ["C/C++", "Qt"]
 ---
 
 ## 挂钩、转发

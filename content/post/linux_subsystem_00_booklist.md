@@ -2,6 +2,8 @@
 title: （零）Linux内核驱动 - 资料推荐
 date: 2025-10-01T08:07:25+08:00
 draft: false
+categories: ["Linux与内核"]
+tags: ["Linux", "内核", "驱动开发"]
 ---
 
 ### 驱动开发

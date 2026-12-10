@@ -2,6 +2,8 @@
 title: "Linux IPC&Shell编程笔记"
 date: 2025-10-01T05:28:36+08:00
 draft: false
+categories: ["Linux与内核"]
+tags: ["Linux", "Shell", "并发"]
 ---
 
 ## 1. Linux多进程

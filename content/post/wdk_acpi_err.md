@@ -1,7 +1,8 @@
 ---
 title: "部分笔记本 Linux 正常、Windows 蓝屏：ACPI_BIOS_ERROR 的一种排查思路"
 date: 2026-11-27
-tags: [ACPI, Windows, Bugcheck, BIOS, 硬件维修]
+categories: ["嵌入式与硬件"]
+tags: ["硬件电路", "驱动开发", "Linux"]
 ---
 
 

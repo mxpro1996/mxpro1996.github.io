@@ -2,8 +2,8 @@
 title: "[AI总结] 用户态并发原理：从 Futex规则 到 std::thread 的性能审计"
 date: 2026-04-06T10:45:00+08:00
 draft: false
-tags: ["Linux", "Pthread", "Futex", "Glibc", "C++"]
-categories: ["Architecture"]
+categories: ["Linux与内核"]
+tags: ["Linux", "内核", "并发"]
 author: "lazurite"
 ---
 

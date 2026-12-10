@@ -1,8 +1,8 @@
 ---
 title: "压榨SoC：无存储设备的价值"
 date: 2026-11-03
-tags: ["UEFI", "EDL", "Firehose", "RTOS", "SDCC", "裸机", "Lumia"]
-categories: ["嵌入式", "折腾"]
+categories: ["安全与逆向"]
+tags: ["固件", "刷机", "启动引导"]
 ---
 
 > 死关羽可怕，活关羽也可怕，死了又活更可怕。

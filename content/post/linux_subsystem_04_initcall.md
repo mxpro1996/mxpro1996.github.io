@@ -2,6 +2,8 @@
 title: "[转]（四）Linux 内核驱动 - InitCall机制"
 date: 2025-10-12T09:02:36+08:00
 draft: false
+categories: ["Linux与内核"]
+tags: ["Linux", "内核", "驱动开发"]
 ---
 ### 1. **initcall机制的起源与背景**
 

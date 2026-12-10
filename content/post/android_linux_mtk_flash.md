@@ -2,6 +2,8 @@
 title: "[Debian12]  FlashTool 无法连接到BROM/PRELOADER"
 date: 2026-09-08T10:24:58+08:00
 draft: false
+categories: ["安全与逆向"]
+tags: ["固件", "刷机", "Android"]
 ---
 近期在从ubuntu22.04迁移到debian12时，内核也从5.15到了6.1，随即发现sp flash握手失败。
 

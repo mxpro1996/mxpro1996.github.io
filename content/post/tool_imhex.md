@@ -2,6 +2,8 @@
 title: "[WIP] IMHEX 反编译+Pattern匹配"
 date: 2026-10-09T10:24:58+08:00
 draft: false
+categories: ["安全与逆向"]
+tags: ["逆向", "固件", "工具"]
 ---
 
 平时拿 IMHEX 就当 010 Editor 用，看看 hex 写写 hexpat，反编译功能压根没点开过。

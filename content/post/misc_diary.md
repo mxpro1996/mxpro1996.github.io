@@ -3,6 +3,8 @@ title: "杂记一"
 date: 2026-10-28T14:07:25+08:00
 author: 空与海
 draft: false
+categories: ["随笔与思辨"]
+tags: ["杂记", "思辨"]
 ---
 
 

@@ -2,8 +2,8 @@
 title: "Linux 内核架构观察：功能体（cdev）与实体（Device）的分立"
 date: 2026-04-07T10:15:00+08:00
 draft: false
-tags: ["Linux", "Pthread", "Futex", "Syscall", "Concurrency"]
-categories: ["Architecture"]
+categories: ["Linux与内核"]
+tags: ["Linux", "内核", "驱动开发"]
 author: "lazurite"
 ---
 

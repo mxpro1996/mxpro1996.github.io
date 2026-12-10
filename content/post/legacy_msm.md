@@ -2,15 +2,8 @@
 title: "别了，Legacy QCOM/MSM（初稿）"
 date: 2026-10-20
 draft: false
-tags:
-  - Qualcomm
-  - PBL
-  - e=3
-  - CVE-2026-25262
-  - 安全启动
-  - Legacy MSM
-categories:
-  - 安全研究
+categories: ["安全与逆向"]
+tags: ["固件", "漏洞", "安全启动"]
 description: "高通 Legacy MSM 信任链的终章"
 ---
 

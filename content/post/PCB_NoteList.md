@@ -2,6 +2,8 @@
 title: "[Cadence] 学习笔记录入"
 date: 2024-10-17T11:07:25+08:00
 draft: false
+categories: ["嵌入式与硬件"]
+tags: ["硬件电路", "工具"]
 ---
 ## 1. [光绘层Artwork] 设定自定义可见关系集
 ### 详情：

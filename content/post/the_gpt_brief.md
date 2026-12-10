@@ -1,7 +1,8 @@
 ---
 title: "基于DiskGUID的改机检测"
 date: 2026-11-06
-tags: ["GPT", "刷机", "MTK"]
+categories: ["安全与逆向"]
+tags: ["固件", "刷机", "启动引导"]
 description: "刷完机功能莫名失效，签名查半天没毛病。问题出在重建 GPT 那一步。"
 ---
 

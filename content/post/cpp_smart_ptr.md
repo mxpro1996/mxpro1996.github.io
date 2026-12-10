@@ -1,8 +1,8 @@
 ---
 title: "C++ 智能指针与 Q&A"
 date: 2025-10-01
-categories: ["C++"]
-tags: ["unique_ptr", "shared_ptr", "weak_ptr", "RAII"]
+categories: ["编程与工具"]
+tags: ["C/C++"]
 ---
 
 ## 前言

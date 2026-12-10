@@ -2,8 +2,8 @@
 title: "[AI总结] 用户态并发原理: 从指令到契约"
 date: 2026-04-06T02:13:00+08:00
 draft: false
-tags: ["Linux Kernel", "Concurrency", "Architecture", "SMP"]
-categories: ["Low-level"]
+categories: ["Linux与内核"]
+tags: ["Linux", "内核", "并发"]
 author: "lazurite"
 ---
 

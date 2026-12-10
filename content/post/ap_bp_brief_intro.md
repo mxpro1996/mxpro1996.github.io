@@ -1,8 +1,8 @@
 ---
 title: "[AI总结] 模块化 IP 的具象：AP+BP 架构、奢侈的基带"
 date: 2026-03-24  
-Category: Embedded System / Architecture  
-Tags: [i.MX6ULL, Qualcomm, EC20, AOSP, 嵌入式开发]
+categories: ["嵌入式与硬件"]
+tags: ["嵌入式", "Android"]
 ---
 
 ## 0. 前言：算力倒挂的工业荒诞

@@ -2,8 +2,8 @@
 title: "[AI总结] 用户态并发原理: 从指令到契约（修订版）"
 date: 2026-04-06T11:15:00+08:00
 draft: false
-tags: ["Linux", "Pthread", "Futex", "Syscall", "Concurrency"]
-categories: ["Architecture"]
+categories: ["Linux与内核"]
+tags: ["Linux", "内核", "并发"]
 author: "lazurite"
 ---
 

@@ -2,6 +2,8 @@
 title: "[C/CPP] 宏技巧收集"
 date: 2026-04-25T05:07:25+08:00
 draft: false
+categories: ["编程与工具"]
+tags: ["C/C++"]
 ---
 
 # 防止重定义

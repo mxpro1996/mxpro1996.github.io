@@ -2,6 +2,8 @@
 title: "[转]（三）Linux 内核驱动 - Pinctrl子系统"
 date: 2025-10-11T09:02:36+08:00
 draft: false
+categories: ["Linux与内核"]
+tags: ["Linux", "内核", "设备树"]
 ---
 #### **1. 概述**
 
