@@ -4,7 +4,7 @@ date: 2026-12-11T11:07:25+08:00
 draft: false
 categories: ["Linux与内核"]
 tags: ["Linux", "文档勘误"]
-description: 本文是译文，并调整了结构、修正了若干容易引起误解的表述。
+description: "本文是译文，并调整了结构、修正了若干容易引起误解的表述。"
 ---
 
 原文作者：Daniel Drake、Johannes Berg（协助：Alan Cox、Avuton Olrich、Heikki Orsila、Jan Engelhardt、Kyle McMartin、Kyle Moffett、Randy Dunlap、Robert Hancock、Uli Kunitz、Vadim Lobanov）
