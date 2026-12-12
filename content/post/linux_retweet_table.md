@@ -1,269 +1,213 @@
 ---
-title: "[转] Kernel.org - Unaligned Memory Accesses / 非对齐内存访问"
+title: "[转] Kernel.org - 非对齐内存访问"
 date: 2026-12-11T11:07:25+08:00
 draft: false
 categories: ["Linux与内核"]
-tags: ["Linux"]
+tags: ["Linux", "文档勘误"]
+description: 本文是译文，并调整了结构、修正了若干容易引起误解的表述。
 ---
 
-:Author: Daniel Drake <dsd@gentoo.org>,
-:Author: Johannes Berg <johannes@sipsolutions.net>
-
-:With help from: Alan Cox, Avuton Olrich, Heikki Orsila, Jan Engelhardt,
-  Kyle McMartin, Kyle Moffett, Randy Dunlap, Robert Hancock, Uli Kunitz,
-  Vadim Lobanov
+原文作者：Daniel Drake、Johannes Berg（协助：Alan Cox、Avuton Olrich、Heikki Orsila、Jan Engelhardt、Kyle McMartin、Kyle Moffett、Randy Dunlap、Robert Hancock、Uli Kunitz、Vadim Lobanov）
 
 
-Linux runs on a wide variety of architectures which have varying behaviour
-when it comes to memory access. This document presents some details about
-unaligned accesses, why you need to write code that doesn't cause them,
-and how to write such code!
+Linux 运行在多种架构上，这些架构处理内存访问的方式各不相同。本文介绍未对齐访问：它是什么，为什么你的代码不应该引发它，以及该怎么写。
 
+先说一个贯穿全文的要点：**对齐是类型向编译器作出的承诺。** 把指针转换成 `u32 *`，就等于告诉编译器“这个地址 4 字节对齐”，编译器会据此选择指令。后文的各种办法，本质上都是不再向编译器作这个承诺，而不是让数据本身变得对齐。
 
-The definition of an unaligned access
-=====================================
+## 1. 什么是未对齐访问
 
-Unaligned memory accesses occur when you try to read N bytes of data starting
-from an address that is not evenly divisible by N (i.e. addr % N != 0).
-For example, reading 4 bytes of data from address 0x10004 is fine, but
-reading 4 bytes of data from address 0x10005 would be an unaligned memory
-access.
+当你从一个不能被 N 整除的地址（即 addr % N != 0）开始读取 N 个字节时，就发生了未对齐访问。例如，从地址 0x10004 读 4 个字节没有问题，从 0x10005 读 4 个字节就是未对齐访问。
 
-The above may seem a little vague, as memory access can happen in different
-ways. The context here is at the machine code level: certain instructions read
-or write a number of bytes to or from memory (e.g. movb, movw, movl in x86
-assembly). As will become clear, it is relatively easy to spot C statements
-which will compile to multiple-byte memory access instructions, namely when
-dealing with types such as u16, u32 and u64.
+这里说的“访问”是机器码层面的：某些指令会读写一定数量的字节（例如 x86 汇编中的 movb、movw、movl）。在 C 代码里，一个语句是否会编译成多字节访问指令也不难判断：涉及 u16、u32、u64 这类类型时就会。
 
+## 2. 自然对齐
 
-Natural alignment
-=================
+上面的规则就是我们所说的自然对齐：访问 N 个字节时，基地址必须能被 N 整除，即 addr % N == 0。
 
-The rule mentioned above forms what we refer to as natural alignment:
-When accessing N bytes of memory, the base memory address must be evenly
-divisible by N, i.e. addr % N == 0.
+写代码时，请假定目标架构要求自然对齐。
 
-When writing code, assume the target architecture has natural alignment
-requirements.
+实际上，只有少数架构对所有访问宽度都要求自然对齐。但我们必须考虑所有受支持的架构，而满足自然对齐是获得完整可移植性的最简单办法。
 
-In reality, only a few architectures require natural alignment on all sizes
-of memory access. However, we must consider ALL supported architectures;
-writing code that satisfies natural alignment requirements is the easiest way
-to achieve full portability.
+## 3. 未对齐访问为什么有害
 
+未对齐访问的后果因架构而异，要完整说明可以单独写一篇文档。下面概括几种常见情形：
 
-Why unaligned access is bad
-===========================
+- 有些架构能透明地完成未对齐访问，但代价取决于硬件：在现代 x86 等处理器上通常很小，主要在跨越 cache line 或页边界时才明显；在另一些处理器上则相当可观。
+- 有些架构在发生未对齐访问时触发处理器异常，异常处理程序能修正这次访问，但性能代价很大。
+- 有些架构同样触发异常，但异常携带的信息不足以修正这次访问。
+- 有些架构根本不支持未对齐访问，并且会悄悄执行一次与请求不同的内存访问（例如早期 ARM 上的 LDR 会返回按字节循环移位后的数据），造成难以发现的 bug。
 
-The effects of performing an unaligned memory access vary from architecture
-to architecture. It would be easy to write a whole document on the differences
-here; a summary of the common scenarios is presented below:
+显然，如果你的代码引发了未对齐访问，它在某些平台上会出错，在另一些平台上会有性能问题。
 
- - Some architectures are able to perform unaligned memory accesses
-   transparently, but there is usually a significant performance cost.
- - Some architectures raise processor exceptions when unaligned accesses
-   happen. The exception handler is able to correct the unaligned access,
-   at significant cost to performance.
- - Some architectures raise processor exceptions when unaligned accesses
-   happen, but the exceptions do not contain enough information for the
-   unaligned access to be corrected.
- - Some architectures are not capable of unaligned memory access, but will
-   silently perform a different memory access to the one that was requested,
-   resulting in a subtle code bug that is hard to detect!
+**注意，以上后果由硬件和异常处理机制决定。后文介绍的宏和方法不会在运行时检测或修正地址，它们的作用是让编译器不再生成会走到这些情形的指令。**
 
-It should be obvious from the above that if your code causes unaligned
-memory accesses to happen, your code will not work correctly on certain
-platforms and will cause performance problems on others.
+## 4. 编译器如何帮你保证对齐
 
+这些概念乍看起来很难落实到编码实践上：毕竟你对变量的内存地址没有多少控制权。
 
-Code that does not cause unaligned access
-=========================================
+好在事情没那么复杂，多数情况下编译器会替你保证正确。以下面的结构体为例：
 
-At first, the concepts above may seem a little hard to relate to actual
-coding practice. After all, you don't have a great deal of control over
-memory addresses of certain variables, etc.
+```c
+struct foo {
+    u16 field1;
+    u32 field2;
+    u8 field3;
+};
+```
 
-Fortunately things are not too complex, as in most cases, the compiler
-ensures that things will work for you. For example, take the following
-structure::
+假设这个结构体的实例位于地址 0x10000。只有基本理解的人可能会认为访问 field2 会造成未对齐访问：field2 似乎位于结构体内偏移 2 字节处，即地址 0x10002，而它不能被 4 整除（这里读取的是 4 字节的值）。
 
-	struct foo {
-		u16 field1;
-		u32 field2;
-		u8 field3;
-	};
+但编译器了解对齐约束，会在 field1 和 field2 之间插入 2 字节的填充。因此，对于标准的结构体类型，你可以放心依赖编译器通过填充让字段访问保持对齐（前提是你没有把字段转换成不同长度的类型）。
 
-Let us assume that an instance of the above structure resides in memory
-starting at address 0x10000. With a basic level of understanding, it would
-not be unreasonable to expect that accessing field2 would cause an unaligned
-access. You'd be expecting field2 to be located at offset 2 bytes into the
-structure, i.e. address 0x10002, but that address is not evenly divisible
-by 4 (remember, we're reading a 4 byte value here).
+同样，编译器也会按照类型的大小，把变量和函数参数放在自然对齐的位置上。
 
-Fortunately, the compiler understands the alignment constraints, so in the
-above case it would insert 2 bytes of padding in between field1 and field2.
-Therefore, for standard structure types you can always rely on the compiler
-to pad structures so that accesses to fields are suitably aligned (assuming
-you do not cast the field to a type of different length).
+访问单个字节（u8 或 char）永远不会造成未对齐访问，因为所有地址都能被 1 整除。
 
-Similarly, you can also rely on the compiler to align variables and function
-parameters to a naturally aligned scheme, based on the size of the type of
-the variable.
+与此相关，你还可以重新排列结构体字段，把原本需要填充的位置利用起来，减小结构体实例占用的内存。上面例子的最优布局是：
 
-At this point, it should be clear that accessing a single byte (u8 or char)
-will never cause an unaligned access, because all memory addresses are evenly
-divisible by one.
+```c
+struct foo {
+    u32 field2;
+    u16 field1;
+    u8 field3;
+};
+```
 
-On a related topic, with the above considerations in mind you may observe
-that you could reorder the fields in the structure in order to place fields
-where padding would otherwise be inserted, and hence reduce the overall
-resident memory size of structure instances. The optimal layout of the
-above example is::
+在自然对齐方案下，编译器只需在结构体末尾补 1 个字节。这个填充是为了保证该结构体的数组中每个元素都满足对齐约束。
 
-	struct foo {
-		u32 field2;
-		u16 field1;
-		u8 field3;
-	};
+另一点值得一提的是 `__attribute__((packed))`（内核中写作 `__packed`）。这个 GCC 属性告诉编译器不要在结构体内部插入任何填充，适用于用 C 结构体表示“从线路上收到的”、布局固定的数据。
 
-For a natural alignment scheme, the compiler would only have to add a single
-byte of padding at the end of the structure. This padding is added in order
-to satisfy alignment constraints for arrays of these structures.
+你可能会认为使用它很容易导致未对齐访问。但编译器同样清楚对齐约束：**packed 结构体的字段被视为只有 1 字节对齐保证**，编译器会据此生成不会引发未对齐访问的指令序列。在硬件不能高效处理未对齐访问的架构上，这些额外指令自然会比非 packed 的情形慢，所以只有确实需要避免填充时才应使用 packed。在能高效处理未对齐访问的架构上，它通常仍是一条普通的 load/store。
 
-Another point worth mentioning is the use of __attribute__((packed)) on a
-structure type. This GCC-specific attribute tells the compiler never to
-insert any padding within structures, useful when you want to use a C struct
-to represent some data that comes in a fixed arrangement 'off the wire'.
+记住这一点：**packed 能安全，是因为类型里写明了“不保证对齐”，编译器因此不会选择要求对齐的指令。** 后文的宏和 memcpy 的原理与此相同。
 
-You might be inclined to believe that usage of this attribute can easily
-lead to unaligned accesses when accessing fields that do not satisfy
-architectural alignment requirements. However, again, the compiler is aware
-of the alignment constraints and will generate extra instructions to perform
-the memory access in a way that does not cause unaligned access. Of course,
-the extra instructions obviously cause a loss in performance compared to the
-non-packed case, so the packed attribute should only be used when avoiding
-structure padding is of importance.
+## 5. 会引发未对齐访问的代码
 
+来看一个真实的例子。下面这个函数取自 include/linux/etherdevice.h，是一个经过优化的、比较两个以太网 MAC 地址是否相等的函数：
 
-Code that causes unaligned access
-=================================
+```c
+bool ether_addr_equal(const u8 *addr1, const u8 *addr2)
+{
+#ifdef CONFIG_HAVE_EFFICIENT_UNALIGNED_ACCESS
+    u32 fold = ((*(const u32 *)addr1) ^ (*(const u32 *)addr2)) |
+               ((*(const u16 *)(addr1 + 4)) ^ (*(const u16 *)(addr2 + 4)));
 
-With the above in mind, let's move onto a real life example of a function
-that can cause an unaligned memory access. The following function taken
-from include/linux/etherdevice.h is an optimized routine to compare two
-ethernet MAC addresses for equality::
+    return fold == 0;
+#else
+    const u16 *a = (const u16 *)addr1;
+    const u16 *b = (const u16 *)addr2;
+    return ((a[0] ^ b[0]) | (a[1] ^ b[1]) | (a[2] ^ b[2])) == 0;
+#endif
+}
+```
 
-  bool ether_addr_equal(const u8 *addr1, const u8 *addr2)
-  {
-  #ifdef CONFIG_HAVE_EFFICIENT_UNALIGNED_ACCESS
-	u32 fold = ((*(const u32 *)addr1) ^ (*(const u32 *)addr2)) |
-		   ((*(const u16 *)(addr1 + 4)) ^ (*(const u16 *)(addr2 + 4)));
+这个函数有两个分支，需要分开看：
 
-	return fold == 0;
-  #else
-	const u16 *a = (const u16 *)addr1;
-	const u16 *b = (const u16 *)addr2;
-	return ((a[0] ^ b[0]) | (a[1] ^ b[1]) | (a[2] ^ b[2])) == 0;
-  #endif
-  }
+- **定义了 `CONFIG_HAVE_EFFICIENT_UNALIGNED_ACCESS`：** 用一次 32 位加一次 16 位的宽访问，把 6 个字节异或折叠后再比较。这个分支只在硬件能高效处理未对齐访问的架构上才会被编译，所以没有问题。
+- **否则：** 退回到三次 16 位访问（a\[0\]、a\[1\]、a\[2\]）。这里把 `u8 *` 强转成了 `u16 *`，等于向编译器声明 addr1 和 addr2 至少 2 字节对齐。若 addr1 是奇数地址，比如 0x10003，a\[0\] 就是从奇地址读 2 个字节，即未对齐访问。
 
-In the above function, when the hardware has efficient unaligned access
-capability, there is no issue with this code.  But when the hardware isn't
-able to access memory on arbitrary boundaries, the reference to a[0] causes
-2 bytes (16 bits) to be read from memory starting at address addr1.
+尽管存在这些潜在问题，这个函数仍然留在内核中，只是约定它只在 16 位对齐的地址上才能正常工作：由调用者保证对齐，否则不要使用这个函数。
 
-Think about what would happen if addr1 was an odd address such as 0x10003.
-(Hint: it'd be an unaligned access.)
+它之所以仍然有用，是因为在能保证对齐的场合（以太网环境中几乎总是如此）它是一个不错的优化。
 
-Despite the potential unaligned access problems with the above function, it
-is included in the kernel anyway but is understood to only work normally on
-16-bit-aligned addresses. It is up to the caller to ensure this alignment or
-not use this function at all. This alignment-unsafe function is still useful
-as it is a decent optimization for the cases when you can ensure alignment,
-which is true almost all of the time in ethernet networking context.
+再看另一个可能引发未对齐访问的例子：
 
+```c
+void myfunc(u8 *data, u32 value)
+{
+    [...]
+    *((u32 *) data) = cpu_to_le32(value);
+    [...]
+}
+```
 
-Here is another example of some code that could cause unaligned accesses::
+只要 data 指向的地址不能被 4 整除，这段代码每次都会引发未对齐访问。
 
-	void myfunc(u8 *data, u32 value)
-	{
-		[...]
-		*((u32 *) data) = cpu_to_le32(value);
-		[...]
-	}
+这里问题的根源不在于“写了一条 4 字节的存储”，而在于那个强制转换：它向编译器声明“data 是对齐的 u32 指针”。编译器会相信这个声明，并自由选择指令。这个选择在不同指令之间的容忍度并不一样，以 ARMv7 为例：LDR、STR 等在配置允许时可以容忍未对齐，而 LDM、LDRD 等指令无论如何配置，遇到未对齐地址都会产生异常。因此，同一段代码这次编译正常，换一个优化级别，或者相邻的两次访问被合并成一条 LDRD，就可能崩溃。这类 bug 很难复现。从语言层面看，这也是未定义行为：你对编译器作了一个不成立的承诺。
 
-This code will cause unaligned accesses every time the data parameter points
-to an address that is not evenly divisible by 4.
+总结一下，容易遇到未对齐访问问题的主要有两类场景：
 
-In summary, the 2 main scenarios where you may run into unaligned access
-problems involve:
+1. 把变量（指针）转换成不同长度的类型；
+2. 做指针运算，然后访问至少 2 个字节的数据。
 
- 1. Casting variables to types of different lengths
- 2. Pointer arithmetic followed by access to at least 2 bytes of data
+## 6. 如何访问可能未对齐的数据
 
+### 6.1 先从设计上避免
 
-Avoiding unaligned accesses
-===========================
+最好的办法是让数据布局本身就是对齐的：通过结构体字段顺序、NET\_IP\_ALIGN 之类的手段（见第 7 节）保证访问的地址对齐。下面的方法是在无法保证对齐时的兜底，而不是首选。
 
-The easiest way to avoid unaligned access is to use the get_unaligned() and
-put_unaligned() macros provided by the <linux/unaligned.h> header file.
+### 6.2 使用 get\_unaligned / put\_unaligned 系列宏
 
-Going back to an earlier example of code that potentially causes unaligned
-access::
+\<linux/unaligned.h> 头文件提供了一组专门用来访问可能未对齐地址的接口。对于已知字节序的数据（网络包、磁盘格式、硬件寄存器几乎都是这种情况），应直接使用带字节序的版本：
 
-	void myfunc(u8 *data, u32 value)
-	{
-		[...]
-		*((u32 *) data) = cpu_to_le32(value);
-		[...]
-	}
+- `get_unaligned_le16()`、`get_unaligned_le32()`、`get_unaligned_le64()`，以及对应的 `put_unaligned_le*()`；
+- `get_unaligned_be16()`、`get_unaligned_be32()`、`get_unaligned_be64()`，以及对应的 `put_unaligned_be*()`。
 
-To avoid the unaligned memory access, you would rewrite it as follows::
+回到前面会引发未对齐访问的例子，可以改写为：
 
-	void myfunc(u8 *data, u32 value)
-	{
-		[...]
-		value = cpu_to_le32(value);
-		put_unaligned(value, (u32 *) data);
-		[...]
-	}
+```c
+void myfunc(u8 *data, u32 value)
+{
+    [...]
+    put_unaligned_le32(value, data);
+    [...]
+}
+```
 
-The get_unaligned() macro works similarly. Assuming 'data' is a pointer to
-memory and you wish to avoid unaligned access, its usage is as follows::
+这里既不需要强制转换，也不需要手动调用 `cpu_to_le32()`。读取同理：
 
-	u32 value = get_unaligned((u32 *) data);
+```c
+u32 value = get_unaligned_le32(data);
+```
 
-These macros work for memory accesses of any length (not just 32 bits as
-in the examples above). Be aware that when compared to standard access of
-aligned memory, using these macros to access unaligned memory can be costly in
-terms of performance.
+如果数据采用主机字节序，可以使用泛型版本，宽度由指针类型决定：
 
-If use of such macros is not convenient, another option is to use memcpy(),
-where the source or destination (or both) are of type u8* or unsigned char*.
-Due to the byte-wise nature of this operation, unaligned accesses are avoided.
+```c
+u32 value = get_unaligned((u32 *) data);
+put_unaligned(value, (u32 *) data);
+```
 
+这里的 `(u32 *)` 只是用来指明访问宽度，并不是在声明这个地址是对齐的。这些宏适用于任意宽度的访问，不限于 32 位。
 
-Alignment vs. Networking
-========================
+### 6.3 这些宏有黑魔法吗？
 
-On architectures that require aligned loads, networking requires that the IP
-header is aligned on a four-byte boundary to optimise the IP stack. For
-regular ethernet hardware, the constant NET_IP_ALIGN is used. On most
-architectures this constant has the value 2 because the normal ethernet
-header is 14 bytes long, so in order to get proper alignment one needs to
-DMA to an address which can be expressed as 4*n + 2. One notable exception
-here is powerpc which defines NET_IP_ALIGN to 0 because DMA to unaligned
-addresses can be very expensive and dwarf the cost of unaligned loads.
+原文“避免未对齐访问”这个说法容易让人误解，需要澄清：
 
-For some ethernet hardware that cannot DMA to unaligned addresses like
-4*n+2 or non-ethernet hardware, this can be a problem, and it is then
-required to copy the incoming frame into an aligned buffer. Because this is
-unnecessary on architectures that can do unaligned accesses, the code can be
-made dependent on CONFIG_HAVE_EFFICIENT_UNALIGNED_ACCESS like so::
+- **它们不会改变地址，也不会在运行时检查或矫正地址。** 读到的仍然是 data\[0\] 到 data\[3\] 这四个字节，数据在内存中依然是未对齐的。
+- **它们改变的是编译器的假设和生成的指令。** 宏不会通过对齐类型的指针去访问数据，因此编译器不会选出要求对齐的指令。
+- **具体实现取决于架构和内核版本，并且在编译期就已决定。**
+  - 硬件能高效处理未对齐访问的架构（CONFIG\_HAVE\_EFFICIENT\_UNALIGNED\_ACCESS）上，它们就是一次普通的 load/store，没有任何额外开销。
+  - 其他架构上，通过对齐为 1 的 `__packed` 结构体访问，由编译器按目标架构选择指令，或者由逐字节读取再移位拼接的实现来完成。
+  - 较旧的内核在 include/linux/unaligned/ 下有多套实现，由各架构的 asm/unaligned.h 选用；较新的内核把它们统一为基于 `__packed` 的写法，选择交给编译器。具体以你所用内核的源码为准。
 
-	#ifdef CONFIG_HAVE_EFFICIENT_UNALIGNED_ACCESS
-		skb = original skb
-	#else
-		skb = copy skb
-	#endif
+### 6.4 性能代价
+
+与访问对齐内存相比，在无法高效处理未对齐访问的架构上，使用这些宏访问未对齐内存会有额外的指令开销（例如逐字节访问），可能代价不小。在能高效处理的架构上，宏本身没有额外开销。但无论哪种架构，数据在物理上仍是未对齐的：该跨 cache line 或跨页的访问依然会跨，这部分代价宏无法消除，也没有声称要消除。
+
+### 6.5 使用 memcpy()
+
+如果使用这些宏不方便，另一个选择是 memcpy()，其中源或目的（或两者）的类型为 u8 \* 或 unsigned char \*：
+
+```c
+u32 value;
+
+memcpy(&value, data, sizeof(value));
+value = le32_to_cpu(value);
+```
+
+这种写法安全，是因为 u8 \* 这样的类型不带对齐承诺，编译器不会假设地址对齐。这并不意味着一定逐字节搬运：编译器完全可以把定长的 4 字节 memcpy 内联成一条 load 指令，在 x86 上通常就是这样。能用 get\_unaligned\_le32() 的地方，优先用它，意图更清楚。
+
+## 7. 对齐与网络
+
+在要求对齐加载的架构上，为了优化 IP 协议栈，网络层要求 IP 头位于四字节边界上。对于普通以太网硬件，使用常量 NET\_IP\_ALIGN。在大多数架构上这个常量的值为 2：以太网头长 14 字节，所以需要把数据 DMA 到形如 4\*n + 2 的地址，才能让 IP 头对齐。一个值得注意的例外是 powerpc，它把 NET\_IP\_ALIGN 定义为 0，因为 DMA 到未对齐的地址可能非常昂贵，代价远超未对齐加载本身。
+
+对于有些无法 DMA 到 4\*n + 2 这类地址的以太网硬件，或者非以太网硬件，这就会成为问题，此时必须把收到的帧复制到对齐的缓冲区中。由于在能高效处理未对齐访问的架构上这一步是不必要的，代码可以依赖 CONFIG\_HAVE\_EFFICIENT\_UNALIGNED\_ACCESS，像这样：
+
+```c
+#ifdef CONFIG_HAVE_EFFICIENT_UNALIGNED_ACCESS
+    skb = original skb
+#else
+    skb = copy skb
+#endif
+```
+
